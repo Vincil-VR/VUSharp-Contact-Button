@@ -67,6 +67,11 @@ namespace Vincil.VUSharp.UI.ContactButton
         bool isInVR = false;
         bool isUsingContact = false;
 
+        bool isContactDisabledInternally = false;
+        double timeToEnableContactButton = 0;
+        bool isInOnEnableCooldown = false;
+
+
         bool isPlayingClickAnimation = false;
 
         //bool needsDisabling = false;
@@ -87,10 +92,10 @@ namespace Vincil.VUSharp.UI.ContactButton
             buttonBaseColor = uiButton.colors.normalColor;
             buttonDisabledColor = uiButton.colors.disabledColor;
 
-            if(uiButton.transition != Selectable.Transition.ColorTint)
-            {
-                Debug.LogWarning("[ContactButton] UI Contact button is attatched to a button with a transition not set to Color Tint.  Non-Color Tint transitions are currently not supported.");
-            }
+            //if(uiButton.transition != Selectable.Transition.ColorTint)
+            //{
+            //    Debug.LogWarning("[ContactButton] UI Contact button is attatched to a button with a transition not set to Color Tint.  Non-Color Tint transitions might not work as expected.");
+            //}
 
             if (onClickEventReceiversArray != null && onClickEventReceiversArray.Length > 0)
             {
@@ -113,7 +118,34 @@ namespace Vincil.VUSharp.UI.ContactButton
             isUsingContact = UseContact && isInVR;
             SetInteractable(Interactable);
 
+            //_UpdateContactSize();
+        }
+
+        private void OnEnable()
+        {
+            isContactDisabledInternally = true;
+            contactReceiver.enabled = false;
+            timeToEnableContactButton = Time.timeSinceLevelLoadAsDouble + .5;
+            if (!isInOnEnableCooldown)
+            {
+                isInOnEnableCooldown = true;
+                SendCustomEventDelayedSeconds(nameof(_EndEnabledContactButtonCooldown), .5f);
+            }
+
+            //Debug.LogError($"[{gameObject.name}] Check if should updating contact size");
+            if (!hasDelayUpdateContactSizeQueued)
+            {
+                //Debug.LogError($"[{gameObject.name}] Queue updating contact size");
+                hasDelayUpdateContactSizeQueued = true;
+                SendCustomEventDelayedFrames(nameof(_DelayUpdateContactSize), 2);
+            }
+        }
+
+        bool hasDelayUpdateContactSizeQueued = false;
+        public void _DelayUpdateContactSize()
+        {
             _UpdateContactSize();
+            hasDelayUpdateContactSizeQueued = false;
         }
 
         private void OnDisable()
@@ -123,6 +155,21 @@ namespace Vincil.VUSharp.UI.ContactButton
                 OnUnclicked();
             }
             contactSenderToTrack = null;
+        }
+
+        public void _EndEnabledContactButtonCooldown()
+        {
+            if(Time.timeSinceLevelLoadAsDouble >= timeToEnableContactButton)
+            {
+                isContactDisabledInternally = false;
+                UpdateColliderOrContactActive();
+                isInOnEnableCooldown = false;
+            }
+            else
+            {
+                SendCustomEventDelayedSeconds(nameof(_EndEnabledContactButtonCooldown), (float)(timeToEnableContactButton - Time.timeSinceLevelLoadAsDouble));
+            }
+            
         }
 
         public override void AddOnClickListener(UdonSharpBehaviour udonSharpBehaviour, string MethodToCallName)
@@ -157,6 +204,7 @@ namespace Vincil.VUSharp.UI.ContactButton
                 Debug.LogError("[ContactButton] UI contact button isn't attatched to a rectTransform and cannot resize itself properly!");
                 return;
             }
+            LayoutRebuilder.ForceRebuildLayoutImmediate(rectTransform);
             // Get the corners of the RectTransform in world space
             Vector3[] corners = new Vector3[4];
             rectTransform.GetWorldCorners(corners);
@@ -270,7 +318,10 @@ namespace Vincil.VUSharp.UI.ContactButton
         {
             if (isUsingContact)
             {
-                contactReceiver.enabled = true;
+                if (!isContactDisabledInternally)
+                {
+                    contactReceiver.enabled = true;
+                }                
                 var colors = uiButton.colors;
                 colors.disabledColor = buttonBaseColor;
                 uiButton.colors = colors;
