@@ -92,7 +92,8 @@ MonoBehaviour:
       Data: 5|UnityEngine.TooltipAttribute, UnityEngine.CoreModule
     - Name: tooltip
       Entry: 1
-      Data: Sets if the button can be interacted with
+      Data: Sets if the element can be interacted with. A disabled element ignores
+        contacts and its fallback input, and shows its disabled look.
     - Name: 
       Entry: 8
       Data: 
@@ -155,8 +156,8 @@ MonoBehaviour:
       Data: 9|UnityEngine.TooltipAttribute, UnityEngine.CoreModule
     - Name: tooltip
       Entry: 1
-      Data: Sets if controller haptics should be used when the button is interacted
-        with using contacts
+      Data: Sets if controller haptics should play when the element is used with
+        contacts
     - Name: 
       Entry: 8
       Data: 
@@ -219,9 +220,10 @@ MonoBehaviour:
       Data: 13|UnityEngine.TooltipAttribute, UnityEngine.CoreModule
     - Name: tooltip
       Entry: 1
-      Data: Sets if the button should use contacts.  If not it will use the classic
-        collider "Interact" method.  Players not in VR will always use the collider
-        "Interact" method regardless of this setting.
+      Data: Sets if the element should use contacts. If not, it uses its fallback
+        input (the classic collider "Interact" for 3D elements, the standard UI pointer
+        for UI elements). Players not in VR always use the fallback input regardless
+        of this setting.
     - Name: 
       Entry: 8
       Data: 
@@ -548,8 +550,9 @@ MonoBehaviour:
       Data: 37|UnityEngine.TooltipAttribute, UnityEngine.CoreModule
     - Name: tooltip
       Entry: 1
-      Data: The emissive color the button's highlight will be when the button is
-        enabled and not being pressed
+      Data: The emissive color of the button's highlight while the button is enabled
+        and not pressed. Read once, the first time it is used; changes after that
+        are ignored.
     - Name: 
       Entry: 8
       Data: 
@@ -636,8 +639,8 @@ MonoBehaviour:
       Data: 42|UnityEngine.TooltipAttribute, UnityEngine.CoreModule
     - Name: tooltip
       Entry: 1
-      Data: The emissive color the button's highlight will be when the button is
-        being pressed
+      Data: The emissive color of the button's highlight while the button is pressed.
+        Read once, the first time it is used; changes after that are ignored.
     - Name: 
       Entry: 8
       Data: 
@@ -1738,16 +1741,27 @@ MonoBehaviour:
       Data: 96|System.Collections.Generic.List`1[[System.Attribute, mscorlib]], mscorlib
     - Name: 
       Entry: 12
-      Data: 2
+      Data: 3
     - Name: 
       Entry: 7
-      Data: 97|UnityEngine.SerializeField, UnityEngine.CoreModule
+      Data: 97|UnityEngine.TooltipAttribute, UnityEngine.CoreModule
+    - Name: tooltip
+      Entry: 1
+      Data: How far into the contact receiver box (0 = front face, 1 = back face)
+        a finger must push before the button clicks. Keep this above the release
+        depth and at or below the max press depth.
     - Name: 
       Entry: 8
       Data: 
     - Name: 
       Entry: 7
-      Data: 98|UnityEngine.RangeAttribute, UnityEngine.CoreModule
+      Data: 98|UnityEngine.SerializeField, UnityEngine.CoreModule
+    - Name: 
+      Entry: 8
+      Data: 
+    - Name: 
+      Entry: 7
+      Data: 99|UnityEngine.RangeAttribute, UnityEngine.CoreModule
     - Name: min
       Entry: 4
       Data: 0
@@ -1777,7 +1791,7 @@ MonoBehaviour:
       Data: buttonReleaseDepthPercentage
     - Name: $v
       Entry: 7
-      Data: 99|UdonSharp.Compiler.FieldDefinition, UdonSharp.Editor
+      Data: 100|UdonSharp.Compiler.FieldDefinition, UdonSharp.Editor
     - Name: <Name>k__BackingField
       Entry: 1
       Data: buttonReleaseDepthPercentage
@@ -1801,20 +1815,31 @@ MonoBehaviour:
       Data: true
     - Name: _fieldAttributes
       Entry: 7
-      Data: 100|System.Collections.Generic.List`1[[System.Attribute, mscorlib]],
+      Data: 101|System.Collections.Generic.List`1[[System.Attribute, mscorlib]],
         mscorlib
     - Name: 
       Entry: 12
-      Data: 2
+      Data: 3
     - Name: 
       Entry: 7
-      Data: 101|UnityEngine.SerializeField, UnityEngine.CoreModule
+      Data: 102|UnityEngine.TooltipAttribute, UnityEngine.CoreModule
+    - Name: tooltip
+      Entry: 1
+      Data: Once clicked, the button releases when the finger comes back out to this
+        depth (0 = front face, 1 = back face). Keep this below the click depth so
+        finger jitter doesn't re-trigger the button.
     - Name: 
       Entry: 8
       Data: 
     - Name: 
       Entry: 7
-      Data: 102|UnityEngine.RangeAttribute, UnityEngine.CoreModule
+      Data: 103|UnityEngine.SerializeField, UnityEngine.CoreModule
+    - Name: 
+      Entry: 8
+      Data: 
+    - Name: 
+      Entry: 7
+      Data: 104|UnityEngine.RangeAttribute, UnityEngine.CoreModule
     - Name: min
       Entry: 4
       Data: 0
@@ -1844,7 +1869,7 @@ MonoBehaviour:
       Data: buttonMaxPressDepthPercentage
     - Name: $v
       Entry: 7
-      Data: 103|UdonSharp.Compiler.FieldDefinition, UdonSharp.Editor
+      Data: 105|UdonSharp.Compiler.FieldDefinition, UdonSharp.Editor
     - Name: <Name>k__BackingField
       Entry: 1
       Data: buttonMaxPressDepthPercentage
@@ -1868,20 +1893,31 @@ MonoBehaviour:
       Data: true
     - Name: _fieldAttributes
       Entry: 7
-      Data: 104|System.Collections.Generic.List`1[[System.Attribute, mscorlib]],
+      Data: 106|System.Collections.Generic.List`1[[System.Attribute, mscorlib]],
         mscorlib
     - Name: 
       Entry: 12
-      Data: 2
+      Data: 3
     - Name: 
       Entry: 7
-      Data: 105|UnityEngine.SerializeField, UnityEngine.CoreModule
+      Data: 107|UnityEngine.TooltipAttribute, UnityEngine.CoreModule
+    - Name: tooltip
+      Entry: 1
+      Data: The furthest the button can be pushed in (0 = front face, 1 = back face).
+        This limits how far the button visually moves. Must be at least the click
+        depth, or the button can never click.
     - Name: 
       Entry: 8
       Data: 
     - Name: 
       Entry: 7
-      Data: 106|UnityEngine.RangeAttribute, UnityEngine.CoreModule
+      Data: 108|UnityEngine.SerializeField, UnityEngine.CoreModule
+    - Name: 
+      Entry: 8
+      Data: 
+    - Name: 
+      Entry: 7
+      Data: 109|UnityEngine.RangeAttribute, UnityEngine.CoreModule
     - Name: min
       Entry: 4
       Data: 0
@@ -1908,19 +1944,19 @@ MonoBehaviour:
       Data: 
     - Name: $k
       Entry: 1
-      Data: buttonThickness
+      Data: areInspectorListenersInitialized
     - Name: $v
       Entry: 7
-      Data: 107|UdonSharp.Compiler.FieldDefinition, UdonSharp.Editor
+      Data: 110|UdonSharp.Compiler.FieldDefinition, UdonSharp.Editor
     - Name: <Name>k__BackingField
       Entry: 1
-      Data: buttonThickness
+      Data: areInspectorListenersInitialized
     - Name: <UserType>k__BackingField
       Entry: 9
-      Data: 95
+      Data: 3
     - Name: <SystemType>k__BackingField
       Entry: 9
-      Data: 95
+      Data: 3
     - Name: <SyncMode>k__BackingField
       Entry: 7
       Data: System.Nullable`1[[UdonSharp.UdonSyncMode, UdonSharp.Runtime]], mscorlib
@@ -1935,7 +1971,7 @@ MonoBehaviour:
       Data: false
     - Name: _fieldAttributes
       Entry: 7
-      Data: 108|System.Collections.Generic.List`1[[System.Attribute, mscorlib]],
+      Data: 111|System.Collections.Generic.List`1[[System.Attribute, mscorlib]],
         mscorlib
     - Name: 
       Entry: 12

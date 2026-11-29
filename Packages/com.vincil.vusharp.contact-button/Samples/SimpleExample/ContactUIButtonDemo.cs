@@ -16,7 +16,10 @@ namespace Vincil.VUSharp.UI.ContactButton.Example
         [SerializeField] ContactUIButton[] optionsButtons;
         [SerializeField] ContactUIButton allowClickingButton;
 
-        [SerializeField] TextMeshProUGUI buttonPressedTextField;       
+        [SerializeField] TextMeshProUGUI buttonPressedTextField;
+
+        [SerializeField] ContactUISlider demoSlider;
+        [SerializeField] TextMeshProUGUI sliderValueTextField;
 
         [SerializeField] GridLayoutGroup gridLayoutGroup;
 
@@ -41,6 +44,9 @@ namespace Vincil.VUSharp.UI.ContactButton.Example
                 buttonManager.AddButtonToManager(button);
             }
             buttonManager.AddButtonToManager(allowClickingButton);
+            buttonManager.AddButtonToManager(demoSlider);
+
+            UpdateSliderText();
         }
 
         public void _OnMakeTallButtonClicked()
@@ -74,6 +80,7 @@ namespace Vincil.VUSharp.UI.ContactButton.Example
             {
                 button.Interactable = buttonsEnabled;
             }
+            demoSlider.Interactable = buttonsEnabled;
         }
 
         public void _OnButton0Clicked()
@@ -99,6 +106,25 @@ namespace Vincil.VUSharp.UI.ContactButton.Example
         public void _OnButton5Clicked()
         {
             SetButtonPressedText(5);
+        }
+
+        // Slider listeners, assigned in the Contact UI Slider's inspector
+        public void _OnSliderValueChanged()
+        {
+            UpdateSliderText();
+        }
+        public void _OnSliderPressed()
+        {
+            UpdateSliderText();
+        }
+        public void _OnSliderReleased()
+        {
+            UpdateSliderText();
+        }
+
+        private void UpdateSliderText()
+        {
+            sliderValueTextField.text = demoSlider.IsPressed ? $"Slider: {demoSlider.Value:0.00} (pressed)" : $"Slider: {demoSlider.Value:0.00}";
         }
 
         private void SetButtonPressedText(int num)

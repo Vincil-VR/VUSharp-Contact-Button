@@ -4,7 +4,7 @@ https://github.com/user-attachments/assets/a865d055-ab85-4f48-a215-838440a10699
 
 
 
-A 3d, tactile, physically interactable button for VRChat Worlds designed as a near-equivalent replacement to a Unity UI Button.  
+A 3d, tactile, physically interactable button for VRChat Worlds designed as a near-equivalent replacement to a Unity UI Button, plus a touchable equivalent of the Unity UI Slider.  
 
 ## Features
 
@@ -99,6 +99,43 @@ If using UdonSharp include `using Vincil.VUSharp.UI.ContactButton` and access th
 | AddOnReleaseListener | UdonSharpBehaviour udonSharpBehaviour, string MethodToCallName | Adds the behaviour/method name pairing to list of methods that will be called when the button is released |
 | AddOnReleaseListener | UdonBehaviour udonBehaviour, string MethodToCallName           | Same as above                                                                                             |
 
+
+## Contact UI Slider
+
+A touchable version of the Unity UI Slider for world-space canvases. VR players press it by touching it with a hand or finger, and the value follows their finger until they lift it away. Touching anywhere along the slider jumps the value there, the same as clicking a slider's track with a mouse. Non-VR players, or everyone when `Use Contact` is off, use the regular UI Slider with the VRChat pointer.
+
+Spawn one with `GameObject > Contact Buttons > Contact UI Slider` under a world-space canvas, or drag in the `Contact UI Slider` prefab from `Runtime/Prefabs`. Range, direction, whole numbers, fill and handle are set on the regular **Slider** component, exactly as for a normal slider.
+
+### Serialized Fields
+
+|        Property        | Result                                                                                                                                     |
+| :--------------------: | :----------------------------------------------------------------------------------------------------------------------------------------- |
+|      Interactable      | Sets if the slider can be interacted with                                                                                                  |
+|      Use Haptics       | Sets if controller haptics play on press and release, plus a light tick per step when Whole Numbers is on                                  |
+|      Use Contact       | Sets if the slider uses contacts. If not, it uses the UI pointer. Players not in VR always use the UI pointer regardless of this setting |
+|     Contact Depth      | Total depth in meters of the touch area, centered on the slider's face. Deeper is harder to lose while dragging                            |
+| OnValueChanged Listeners | Called whenever the value changes (contact, pointer, or script). Read `Value` inside the method to get the new value                    |
+|   OnPress Listeners    | Called when a VR player presses the slider with contacts                                                                                   |
+|  OnRelease Listeners   | Called when a VR player stops pressing the slider. A good moment to sync the final value                                                       |
+
+> OnPress and OnRelease fire only for contact input, not for UI pointer drags.
+
+### Scripting
+
+Access the script as `ContactUISlider`.
+
+|          Member           | Result                                                                                         |
+| :-----------------------: | :--------------------------------------------------------------------------------------------- |
+|           Value           | Gets or sets the value. Setting it fires OnValueChanged listeners if the value changes          |
+|      NormalizedValue      | Gets or sets the value as a 0 to 1 fraction of the slider's range                              |
+|         IsPressed         | True while a VR player is pressing the slider                                                  |
+| SetValueWithoutNotify(float) | Sets the value without firing OnValueChanged listeners, e.g. when applying a synced value   |
+| Add/RemoveOnValueChangedListener | Same pattern as `AddOnClickListener`                                                    |
+|  Add/RemoveOnPressListener | Same pattern as `AddOnClickListener`                                                          |
+| Add/RemoveOnReleaseListener | Same pattern as `AddOnClickListener`                                                         |
+|   _UpdateContactSize()    | Resizes the touch area after you change the slider's size or the canvas scale at runtime        |
+
+`Interactable`, `UseHaptics` and `UseContact` are shared by every element through the `ContactUIElement` base class, so you can toggle a mix of buttons and sliders from one `ContactUIElement[]` array.
 
 ## Example:
 

@@ -16,17 +16,18 @@ namespace Vincil.VUSharp.UI.ContactButton.Example
         private DataList managedButtons = new DataList();
         private DataList managedCanvasColliders = new DataList();
 
-        public void AddButtonsToManager(ContactButton[] contactButtons)
+        // Accepts any contact element (buttons and sliders) through their shared ContactUIElement base class
+        public void AddButtonsToManager(ContactUIElement[] contactElements)
         {
-            foreach (ContactButton button in contactButtons)
+            foreach (ContactUIElement element in contactElements)
             {
-                managedButtons.Add(button);
+                managedButtons.Add(element);
             }
         }
 
-        public void AddButtonToManager(ContactButton contactButton)
+        public void AddButtonToManager(ContactUIElement contactElement)
         {
-            managedButtons.Add(contactButton);
+            managedButtons.Add(contactElement);
         }
 
         public void AddCanvasColliderToManager(Collider canvasCollider)
@@ -39,10 +40,10 @@ namespace Vincil.VUSharp.UI.ContactButton.Example
             isUsingContacts = !isUsingContacts;
             for (int i = managedButtons.Count - 1; i >= 0; i--)
             {
-                ContactButton button = (ContactButton)managedButtons[i].Reference;
-                if(button != null)
+                ContactUIElement element = (ContactUIElement)managedButtons[i].Reference;
+                if(element != null)
                 {
-                    button.UseContact = isUsingContacts;
+                    element.UseContact = isUsingContacts;
                 }
                 else
                 {

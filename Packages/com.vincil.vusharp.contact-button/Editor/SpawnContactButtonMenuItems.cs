@@ -22,6 +22,12 @@ public class SpawnContactButtonMenuItems
         CoreSpawner("Packages/com.vincil.vusharp.contact-button/Runtime/Prefabs/Contact UI Button.prefab", menuCommand);
     }
 
+    [MenuItem("GameObject/Contact Buttons/Contact UI Slider", false, 10)]
+    private static void SpawnContactUISlider(MenuCommand menuCommand)
+    {
+        CoreSpawner("Packages/com.vincil.vusharp.contact-button/Runtime/Prefabs/Contact UI Slider.prefab", menuCommand);
+    }
+
     private static void CoreSpawner(string assetPath, MenuCommand menuCommand)
     {
         GameObject prefabAsset = AssetDatabase.LoadAssetAtPath<GameObject>(assetPath);
