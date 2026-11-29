@@ -12,6 +12,18 @@ using VRC.Udon.Common.Interfaces;
 
 namespace Vincil.VUSharp.UI.ContactButton
 {
+    /// <summary>
+    /// Concrete <see cref="ContactUIButton"/>. Don't reference this type directly; use <see cref="ContactUIButton"/> or <see cref="ContactButton"/>.
+    /// <para>
+    /// Contact mode (VR + <see cref="ContactButton.UseContact"/>): the box receiver is a thin slab over the button's face (see
+    /// <see cref="_UpdateContactSize"/>). The first local-player sender to enter from the front clicks the button. The button
+    /// releases when the last sender leaves. There's no press-depth tracking.
+    /// </para>
+    /// <para>
+    /// Every time the button is enabled, contacts are blocked for 0.5 seconds. This stops a hand that is already over the
+    /// button when a menu opens from clicking it straight away.
+    /// </para>
+    /// </summary>
     [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
     internal class ContactUIButtonImplementation : ContactUIButton
     {
@@ -56,34 +68,33 @@ namespace Vincil.VUSharp.UI.ContactButton
         DataList onUnclickEventReceivers = new DataList();
         DataList onUnclickEventReceiverMethodNames = new DataList();
 
-        ContactSenderProxy contactSenderToTrack;
-        bool isUsingFinger = false;
-        bool isUsingRightFinger = false;
+        //ContactSenderProxy contactSenderToTrack;
+        // Local-player contact senders currently touching the button (ContactSenderProxy references). The button stays clicked while this list is non-empty.
+        DataList contactSendersInContact = new DataList();
 
-        bool isTrackingContact = false;
+        //bool isTrackingContact = false;
 
         bool isClicked = false;
 
         bool isInVR = false;
         bool isUsingContact = false;
 
+        // OnEnable cooldown state: while isContactDisabledInternally is true, the receiver is kept off even if the button is interactable.
         bool isContactDisabledInternally = false;
-        double timeToEnableContactButton = 0;
-        bool isInOnEnableCooldown = false;
-
-
-        bool isPlayingClickAnimation = false;
+        double timeToEnableContactButton = 0; // Time.timeSinceLevelLoad at which the cooldown ends; pushed back if the button is re-enabled during the cooldown
+        bool isInOnEnableCooldown = false; // true while a _EndEnabledContactButtonCooldown call is scheduled
 
         //bool needsDisabling = false;
 
-        readonly Vector3 buttonLocalFrontDirection = Vector3.back; // note: the button depth calcuations presume that button's thickness is along the z axis and are not tied to this variable
+        readonly Vector3 buttonLocalFrontDirection = Vector3.back; // Local direction the button's face points (toward the player); used to reject contacts that enter from behind
 
+        // The UI Button's original normal and disabled colors. In contact mode, the button is set to non-interactable and its
+        // disabledColor is swapped between these and pressedColor to fake the normal and pressed looks.
         Color buttonBaseColor;
         Color buttonDisabledColor;
 
 
-        readonly float buttonClickSensitivity = 0.001f;
-        readonly float buttonReleaseSensitivity = 0.06f;
+        readonly float buttonClickSensitivity = 0.001f; // Half the depth (local units) of the contact receiver slab that _UpdateContactSize builds over the button's face
 
         void Start()
         {
@@ -97,23 +108,7 @@ namespace Vincil.VUSharp.UI.ContactButton
             //    Debug.LogWarning("[ContactButton] UI Contact button is attatched to a button with a transition not set to Color Tint.  Non-Color Tint transitions might not work as expected.");
             //}
 
-            if (onClickEventReceiversArray != null && onClickEventReceiversArray.Length > 0)
-            {
-                for (int i = 0; i < onClickEventReceiversArray.Length; i++)
-                {
-                    onClickEventReceivers.Add(onClickEventReceiversArray[i]);
-                    onClickEventReceiverMethodNames.Add(onClickEventReceiverMethodNamesArray[i]);
-                }
-            }
-
-            if (onUnclickEventReceiversArray != null && onUnclickEventReceiversArray.Length > 0)
-            {
-                for (int i = 0; i < onUnclickEventReceiversArray.Length; i++)
-                {
-                    onUnclickEventReceivers.Add(onUnclickEventReceiversArray[i]);
-                    onUnclickEventReceiverMethodNames.Add(onUnclickEventReceiverMethodNamesArray[i]);
-                }
-            }
+            InitializeInspectorListeners();
 
             isUsingContact = UseContact && isInVR;
             SetInteractable(Interactable);
@@ -142,6 +137,10 @@ namespace Vincil.VUSharp.UI.ContactButton
         }
 
         bool hasDelayUpdateContactSizeQueued = false;
+        /// <summary>
+        /// Internal: scheduled two frames after OnEnable so that the canvas layout has settled before <see cref="_UpdateContactSize"/>
+        /// measures the button. Only public so that <c>SendCustomEventDelayedFrames</c> can call it; do not call.
+        /// </summary>
         public void _DelayUpdateContactSize()
         {
             _UpdateContactSize();
@@ -154,15 +153,20 @@ namespace Vincil.VUSharp.UI.ContactButton
             {
                 OnUnclicked();
             }
-            contactSenderToTrack = null;
+            //contactSendersInContact = null;
+            contactSendersInContact.Clear();
         }
 
+        /// <summary>
+        /// Internal: ends the OnEnable contact cooldown, or reschedules itself if the button was re-enabled and the cooldown was
+        /// extended. Only public so that <c>SendCustomEventDelayedSeconds</c> can call it; do not call.
+        /// </summary>
         public void _EndEnabledContactButtonCooldown()
         {
             if(Time.timeSinceLevelLoadAsDouble >= timeToEnableContactButton)
             {
                 isContactDisabledInternally = false;
-                UpdateColliderOrContactActive();
+                SetInteractable(Interactable); // re-enables only when interactable; a button disabled while hidden stays disabled
                 isInOnEnableCooldown = false;
             }
             else
@@ -172,28 +176,80 @@ namespace Vincil.VUSharp.UI.ContactButton
             
         }
 
+        bool areInspectorListenersInitialized = false;
+        /// <summary>
+        /// Copies the listeners assigned in the inspector into the runtime lists, once. Called from Start and from every
+        /// Add/Remove method, so that listeners added or removed by other scripts before this button's Start still interact
+        /// correctly with the inspector ones.
+        /// </summary>
+        private void InitializeInspectorListeners()
+        {
+            if (areInspectorListenersInitialized) return;
+            areInspectorListenersInitialized = true;
+
+            if (onClickEventReceiversArray != null)
+            {
+                for (int i = 0; i < onClickEventReceiversArray.Length; i++)
+                {
+                    AddListener(onClickEventReceivers, onClickEventReceiverMethodNames, onClickEventReceiversArray[i], onClickEventReceiverMethodNamesArray[i], "OnClick");
+                }
+            }
+
+            if (onUnclickEventReceiversArray != null)
+            {
+                for (int i = 0; i < onUnclickEventReceiversArray.Length; i++)
+                {
+                    AddListener(onUnclickEventReceivers, onUnclickEventReceiverMethodNames, onUnclickEventReceiversArray[i], onUnclickEventReceiverMethodNamesArray[i], "OnRelease");
+                }
+            }
+        }
+
         public override void AddOnClickListener(UdonSharpBehaviour udonSharpBehaviour, string MethodToCallName)
         {
-            onClickEventReceivers.Add(udonSharpBehaviour);
-            onClickEventReceiverMethodNames.Add(MethodToCallName);
+            InitializeInspectorListeners();
+            AddListener(onClickEventReceivers, onClickEventReceiverMethodNames, udonSharpBehaviour, MethodToCallName, "OnClick");
         }
 
         public override void AddOnClickListener(UdonBehaviour udonBehaviour, string MethodToCallName)
         {
-            onClickEventReceivers.Add(udonBehaviour);
-            onClickEventReceiverMethodNames.Add(MethodToCallName);
+            InitializeInspectorListeners();
+            AddListener(onClickEventReceivers, onClickEventReceiverMethodNames, udonBehaviour, MethodToCallName, "OnClick");
         }
 
         public override void AddOnReleaseListener(UdonSharpBehaviour udonSharpBehaviour, string MethodToCallName)
         {
-            onUnclickEventReceivers.Add(udonSharpBehaviour);
-            onUnclickEventReceiverMethodNames.Add(MethodToCallName);
+            InitializeInspectorListeners();
+            AddListener(onUnclickEventReceivers, onUnclickEventReceiverMethodNames, udonSharpBehaviour, MethodToCallName, "OnRelease");
         }
 
         public override void AddOnReleaseListener(UdonBehaviour udonBehaviour, string MethodToCallName)
         {
-            onUnclickEventReceivers.Add(udonBehaviour);
-            onUnclickEventReceiverMethodNames.Add(MethodToCallName);
+            InitializeInspectorListeners();
+            AddListener(onUnclickEventReceivers, onUnclickEventReceiverMethodNames, udonBehaviour, MethodToCallName, "OnRelease");
+        }
+
+        public override bool RemoveOnClickListener(UdonSharpBehaviour udonSharpBehaviour, string MethodToCallName)
+        {
+            InitializeInspectorListeners();
+            return RemoveListener(onClickEventReceivers, onClickEventReceiverMethodNames, udonSharpBehaviour, MethodToCallName);
+        }
+
+        public override bool RemoveOnClickListener(UdonBehaviour udonBehaviour, string MethodToCallName)
+        {
+            InitializeInspectorListeners();
+            return RemoveListener(onClickEventReceivers, onClickEventReceiverMethodNames, udonBehaviour, MethodToCallName);
+        }
+
+        public override bool RemoveOnReleaseListener(UdonSharpBehaviour udonSharpBehaviour, string MethodToCallName)
+        {
+            InitializeInspectorListeners();
+            return RemoveListener(onUnclickEventReceivers, onUnclickEventReceiverMethodNames, udonSharpBehaviour, MethodToCallName);
+        }
+
+        public override bool RemoveOnReleaseListener(UdonBehaviour udonBehaviour, string MethodToCallName)
+        {
+            InitializeInspectorListeners();
+            return RemoveListener(onUnclickEventReceivers, onUnclickEventReceiverMethodNames, udonBehaviour, MethodToCallName);
         }
 
         public override void _UpdateContactSize()
@@ -215,16 +271,17 @@ namespace Vincil.VUSharp.UI.ContactButton
 
             float xSize = worldWidth / transform.lossyScale.x;
             float ySize = worldHeight / transform.lossyScale.y;
-            contactReceiver.height = Mathf.Max(xSize, ySize);
-            contactReceiver.radius = Mathf.Min(xSize, ySize) / 2;
-            if (xSize > ySize)
-            {
-                contactReceiver.rotation = Quaternion.Euler(0f, 0f, 90f);
-            }
-            else
-            {
-                contactReceiver.rotation = Quaternion.identity;
-            }
+            contactReceiver.size = new Vector3(xSize, ySize, buttonClickSensitivity * 2);
+            //contactReceiver.height = Mathf.Max(xSize, ySize);
+            //contactReceiver.radius = Mathf.Min(xSize, ySize) / 2;
+            //if (xSize > ySize)
+            //{
+            //    contactReceiver.rotation = Quaternion.Euler(0f, 0f, 90f);
+            //}
+            //else
+            //{
+            //    contactReceiver.rotation = Quaternion.identity;
+            //}
             contactReceiver.ApplyConfigurationChanges();
         }
 
@@ -242,60 +299,56 @@ namespace Vincil.VUSharp.UI.ContactButton
             UpdateColliderOrContactActive();
         }
 
-        /// <summary>
-        /// Only public to allow for looping with SendCustomEventDelayedFrames, not meant to be called outside of this script!
-        /// </summary>
+        //public void _TrackContactSenderLoop()
+        //{
+        //    if (contactSendersInContact != null && contactSendersInContact.isValid)
+        //    {
+        //        Vector3 heading = contactSendersInContact.position - transform.position;
 
-        public void _TrackContactSenderLoop()
-        {
-            if (contactSenderToTrack != null && contactSenderToTrack.isValid)
-            {
-                Vector3 heading = contactSenderToTrack.position - transform.position;
+        //        Vector3 worldAxisDirection = transform.TransformDirection(buttonLocalFrontDirection);
 
-                Vector3 worldAxisDirection = transform.TransformDirection(buttonLocalFrontDirection);
+        //        float signedDistance = Vector3.Dot(heading, worldAxisDirection);
 
-                float signedDistance = Vector3.Dot(heading, worldAxisDirection);
+        //        if (!isClicked && signedDistance <= buttonClickSensitivity)
+        //        {
+        //            if (UseHaptics && isUsingFinger)
+        //            {
+        //                if (isUsingRightFinger)
+        //                {
+        //                    Networking.LocalPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Right, 0.3f, 0.4f, .5f);
+        //                }
+        //                else
+        //                {
+        //                    Networking.LocalPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Left, 0.3f, 0.4f, .5f);
+        //                }
 
-                if (!isClicked && signedDistance <= buttonClickSensitivity)
-                {
-                    if (UseHaptics && isUsingFinger)
-                    {
-                        if (isUsingRightFinger)
-                        {
-                            Networking.LocalPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Right, 0.3f, 0.4f, .5f);
-                        }
-                        else
-                        {
-                            Networking.LocalPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Left, 0.3f, 0.4f, .5f);
-                        }
+        //            }
+        //            OnClicked();
+        //        }
+        //        else if (isClicked && signedDistance >= buttonReleaseSensitivity)
+        //        {
+        //            if (UseHaptics && isUsingFinger)
+        //            {
+        //                if (isUsingRightFinger)
+        //                {
+        //                    Networking.LocalPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Right, 0.1f, 0.25f, 0.25f);
+        //                }
+        //                else
+        //                {
+        //                    Networking.LocalPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Left, 0.1f, 0.25f, 0.25f);
+        //                }
 
-                    }
-                    OnClicked();
-                }
-                else if (isClicked && signedDistance >= buttonReleaseSensitivity)
-                {
-                    if (UseHaptics && isUsingFinger)
-                    {
-                        if (isUsingRightFinger)
-                        {
-                            Networking.LocalPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Right, 0.1f, 0.25f, 0.25f);
-                        }
-                        else
-                        {
-                            Networking.LocalPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Left, 0.1f, 0.25f, 0.25f);
-                        }
+        //            }
+        //            OnUnclicked();
+        //        }
 
-                    }
-                    OnUnclicked();
-                }
-
-                SendCustomEventDelayedFrames(nameof(_TrackContactSenderLoop), 1);
-            }
-            else
-            {
-                isTrackingContact = false;
-            }
-        }
+        //        SendCustomEventDelayedFrames(nameof(_TrackContactSenderLoop), 1);
+        //    }
+        //    else
+        //    {
+        //        isTrackingContact = false;
+        //    }
+        //}
 
         private void EnableButton(bool value)
         {
@@ -308,7 +361,8 @@ namespace Vincil.VUSharp.UI.ContactButton
                 contactReceiver.enabled = false;
                 var colors = uiButton.colors;
                 colors.disabledColor = buttonDisabledColor;
-                contactSenderToTrack = null;
+                //contactSendersInContact = null;
+                contactSendersInContact.Clear();
                 uiButton.colors = colors;
                 uiButton.interactable = false;
             }
@@ -346,20 +400,7 @@ namespace Vincil.VUSharp.UI.ContactButton
                 colors.disabledColor = colors.pressedColor;
                 uiButton.colors = colors;
             }
-            for (int i = onClickEventReceivers.Count - 1; i >= 0; i--)
-            {
-                IUdonEventReceiver eventReceiver = (IUdonEventReceiver)onClickEventReceivers[i].Reference;
-                string methodName = onClickEventReceiverMethodNames[i].String;
-                if (eventReceiver != null && !string.IsNullOrEmpty(methodName))
-                {
-                    eventReceiver.SendCustomEvent(methodName);
-                }
-                else
-                {
-                    onClickEventReceivers.RemoveAt(i);
-                    onClickEventReceiverMethodNames.RemoveAt(i);
-                }
-            }
+            InvokeListeners(onClickEventReceivers, onClickEventReceiverMethodNames);
         }
 
         private void OnUnclicked()
@@ -375,20 +416,7 @@ namespace Vincil.VUSharp.UI.ContactButton
                 colors.disabledColor = buttonDisabledColor;
             }
             uiButton.colors = colors;
-            for (int i = onUnclickEventReceivers.Count - 1; i >= 0; i--)
-            {
-                IUdonEventReceiver eventReceiver = (IUdonEventReceiver)onUnclickEventReceivers[i].Reference;
-                string methodName = onUnclickEventReceiverMethodNames[i].String;
-                if (eventReceiver != null && !string.IsNullOrEmpty(methodName))
-                {
-                    eventReceiver.SendCustomEvent(methodName);
-                }
-                else
-                {
-                    onUnclickEventReceivers.RemoveAt(i);
-                    onUnclickEventReceiverMethodNames.RemoveAt(i);
-                }
-            }
+            InvokeListeners(onUnclickEventReceivers, onUnclickEventReceiverMethodNames);
 
             if (Interactable)
             {
@@ -400,35 +428,28 @@ namespace Vincil.VUSharp.UI.ContactButton
             }
         }
 
+        /// <summary>
+        /// Internal: wired to the UI Button's OnClick in the prefab and used for pointer (non-contact) clicks. Fires click listeners
+        /// only. A pointer click has no separate release, so release listeners are not called. Do not call.
+        /// </summary>
         public void _OnUIButtonClicked()
         {
-            for (int i = onClickEventReceivers.Count - 1; i >= 0; i--)
-            {
-                IUdonEventReceiver eventReceiver = (IUdonEventReceiver)onClickEventReceivers[i].Reference;
-                string methodName = onClickEventReceiverMethodNames[i].String;
-                if (eventReceiver != null && !string.IsNullOrEmpty(methodName))
-                {
-                    eventReceiver.SendCustomEvent(methodName);
-                }
-                else
-                {
-                    onClickEventReceivers.RemoveAt(i);
-                    onClickEventReceiverMethodNames.RemoveAt(i);
-                }
-            }
+            InvokeListeners(onClickEventReceivers, onClickEventReceiverMethodNames);
         }
 
         /// <summary>
-        /// VRChat Event; do not use
+        /// VRChat event: records a local-player sender that touched the button from the front. If the button isn't already clicked,
+        /// it plays haptics and fires click listeners. Senders from other players, or ones entering from behind, are ignored. Do not call.
         /// </summary>
         public override void OnContactEnter(ContactEnterInfo contactInfo)
         {
-            if (!isInVR) return; // ContactReceiver should only used when player in VR, so ignore contact events if not in VR
+            if (!isInVR) return; // The contact receiver is only meant for VR players, so ignore contact events otherwise
 
-            if (!isTrackingContact && Interactable && isUsingContact)
+            //if (!isTrackingContact && Interactable && isUsingContact)
+            if (Interactable && isUsingContact)
             {
                 ContactSenderProxy contactSender = contactInfo.contactSender;
-                if (contactSender.isValid && contactSender.player != null && contactSender.player.isLocal)
+                if (contactSender.isValid && contactSender.player != null && contactSender.player.isLocal && !contactSendersInContact.Contains(new DataToken(contactSender)))
                 {
                     //determin if the contact is coming from the front or back of the button; if it is coming from behind, disregard it
                     Vector3 heading = contactSender.position - transform.position;
@@ -436,33 +457,81 @@ namespace Vincil.VUSharp.UI.ContactButton
                     float signedDistance = Vector3.Dot(heading, worldAxisDirection);
                     if (signedDistance < 0) return; // Contact is coming from behind the button, disregard it
 
-                    contactSenderToTrack = contactSender;
-                    string[] matchingTags = contactInfo.matchingTags;
-                    isUsingFinger = Array.IndexOf(contactInfo.matchingTags, "Finger") >= 0;
-                    if (isUsingFinger)
+                    
+
+                    contactSendersInContact.Add(new DataToken(contactSender));
+
+                    //string[] matchingTags = contactInfo.matchingTags;
+                    //isUsingFinger = Array.IndexOf(contactInfo.matchingTags, "Finger") >= 0;
+                    //if (isUsingFinger)
+                    //{
+                    //    isUsingRightFinger = Array.IndexOf(contactInfo.matchingTags, "FingerR") >= 0;
+                    //}
+
+                    if (!isClicked)
                     {
-                        isUsingRightFinger = Array.IndexOf(contactInfo.matchingTags, "FingerR") >= 0;
+                        if (UseHaptics)
+                        {
+                            string[] matchingTags = contactInfo.matchingTags;
+                            if (Array.IndexOf(contactInfo.matchingTags, "Finger") >= 0 || Array.IndexOf(contactInfo.matchingTags, "Hand") >= 0)
+                            {
+                                if (Array.IndexOf(contactInfo.matchingTags, "FingerR") >= 0 || Array.IndexOf(contactInfo.matchingTags, "HandR") >= 0)
+                                {
+                                    Networking.LocalPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Right, 0.3f, 0.4f, .5f);
+                                }
+                                else
+                                {
+                                    Networking.LocalPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Left, 0.3f, 0.4f, .5f);
+                                }
+                            }
+                        }
+                        OnClicked();
                     }
-                    isTrackingContact = true;
-                    _TrackContactSenderLoop();
+
+
+                    //isTrackingContact = true;
+                    //_TrackContactSenderLoop();
                 }
             }
         }
         /// <summary>
-        /// VRChat Event; do not use
+        /// VRChat event: removes the sender that left. When the last one leaves while the button is clicked, it plays haptics and fires release listeners. Do not call.
         /// </summary>
         public override void OnContactExit(ContactExitInfo contactInfo)
         {
-            if (!isInVR) return; // ContactReceiver should only used when player in VR, so ignore contact events if not in VR
+            if (!isInVR) return; // The contact receiver is only meant for VR players, so ignore contact events otherwise
 
-            if (contactInfo.contactSender == contactSenderToTrack)
+            if(contactSendersInContact.Remove(new DataToken(contactInfo.contactSender)))
             {
-                if (isClicked)
+                if(contactSendersInContact.Count == 0 && isClicked)
                 {
+                    if (UseHaptics)
+                    {
+                        string[] matchingTags = contactInfo.matchingTags;
+                        if (Array.IndexOf(contactInfo.matchingTags, "Finger") >= 0 || Array.IndexOf(contactInfo.matchingTags, "Hand") >= 0)
+                        {
+                            if (Array.IndexOf(contactInfo.matchingTags, "FingerR") >= 0 || Array.IndexOf(contactInfo.matchingTags, "HandR") >= 0)
+                            {
+                                Networking.LocalPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Right, 0.1f, 0.25f, 0.25f);
+                            }
+                            else
+                            {
+                                Networking.LocalPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Left, 0.1f, 0.25f, 0.25f);
+                            }
+                        }
+                    }
                     OnUnclicked();
                 }
-                contactSenderToTrack = null;
             }
+
+            //if (contactInfo.contactSender == contactSendersInContact)
+            //{
+            //    if (isClicked)
+            //    {
+            //        OnUnclicked();
+            //    }
+            //    contactSendersInContact = null;
+            //}
         }
     }
 }

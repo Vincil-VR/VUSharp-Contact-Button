@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c333ccfdd0cbdbc4ca30cef2dd6e6b9b, type: 3}
   m_Name: ContactButtonDemo
   m_EditorClassIdentifier: 
-  serializedUdonProgramAsset: {fileID: 11400000, guid: 0115149bcd11d3545b69ddb09f56352e,
+  serializedUdonProgramAsset: {fileID: 11400000, guid: dea07711921d5344e9a7e5a0c45ab25d,
     type: 2}
   udonAssembly: 
   assemblyError: 
