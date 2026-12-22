@@ -22,6 +22,9 @@ namespace Vincil.VUSharp.UI.ContactButton
     /// </summary>
     public abstract class ContactUIButton : ContactButton
     {
+        [Tooltip("How far, in meters, the touch area extends behind the button's face. It keeps a finger that pushes through the button in contact, so the next finger doesn't click it again. Contacts that enter from behind the face are still ignored.")]
+        [SerializeField, Min(0f)] protected float contactDepthBehind = 0.1f;
+
         /// <summary>
         /// Resizes the contact receiver to match the button's current RectTransform size in world space.
         /// This runs automatically two frames after the button is enabled. Call it yourself after changing the button's

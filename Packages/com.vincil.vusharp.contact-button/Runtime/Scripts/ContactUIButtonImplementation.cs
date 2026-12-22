@@ -15,9 +15,10 @@ namespace Vincil.VUSharp.UI.ContactButton
     /// <summary>
     /// Concrete <see cref="ContactUIButton"/>. Don't reference this type directly; use <see cref="ContactUIButton"/> or <see cref="ContactButton"/>.
     /// <para>
-    /// Contact mode (VR + <see cref="ContactButton.UseContact"/>): the box receiver is a thin slab over the button's face (see
-    /// <see cref="_UpdateContactSize"/>). The first local-player sender to enter from the front clicks the button. The button
-    /// releases when the last sender leaves. There's no press-depth tracking.
+    /// Contact mode (VR + <see cref="ContactButton.UseContact"/>): the box receiver starts at the button's face and extends
+    /// <see cref="ContactUIButton.contactDepthBehind"/> meters behind it (see <see cref="_UpdateContactSize"/>). The first local-player sender to enter from the front clicks the button. The button
+    /// releases when the last sender leaves. There's no press-depth tracking. A sender that enters within
+    /// <see cref="ContactButton.clickCooldown"/> seconds of a release is ignored until it leaves and enters again.
     /// </para>
     /// <para>
     /// Every time the button is enabled, contacts are blocked for 0.5 seconds. This stops a hand that is already over the
@@ -75,6 +76,7 @@ namespace Vincil.VUSharp.UI.ContactButton
         //bool isTrackingContact = false;
 
         bool isClicked = false;
+        double lastReleaseTime = double.MinValue; // Time.timeSinceLevelLoad of the last release; presses within clickCooldown of it are ignored
 
         bool isInVR = false;
         bool isUsingContact = false;
@@ -94,7 +96,7 @@ namespace Vincil.VUSharp.UI.ContactButton
         Color buttonDisabledColor;
 
 
-        readonly float buttonClickSensitivity = 0.001f; // Half the depth (local units) of the contact receiver slab that _UpdateContactSize builds over the button's face
+        readonly float buttonClickSensitivity = 0.001f; // How far (local units) the contact receiver box that _UpdateContactSize builds sticks out in front of the button's face
 
         void Start()
         {
@@ -269,9 +271,17 @@ namespace Vincil.VUSharp.UI.ContactButton
             float worldWidth = Vector3.Distance(corners[0], corners[3]);
             float worldHeight = Vector3.Distance(corners[0], corners[1]);
 
-            float xSize = worldWidth / transform.lossyScale.x;
-            float ySize = worldHeight / transform.lossyScale.y;
-            contactReceiver.size = new Vector3(xSize, ySize, buttonClickSensitivity * 2);
+            Vector3 lossyScale = transform.lossyScale;
+            float depthScale = Mathf.Abs(lossyScale.z) > 1e-6f ? Mathf.Abs(lossyScale.z) : Mathf.Abs(lossyScale.x); // world canvases sometimes leave z unscaled or zero
+
+            float xSize = worldWidth / Mathf.Abs(lossyScale.x);
+            float ySize = worldHeight / Mathf.Abs(lossyScale.y);
+            float depthBehind = Mathf.Max(contactDepthBehind / depthScale, buttonClickSensitivity);
+
+            // Center the box on the rect, which isn't the pivot when the pivot is off-center. Local +Z is behind the face.
+            Rect rect = rectTransform.rect;
+            contactReceiver.position = new Vector3(rect.center.x, rect.center.y, (depthBehind - buttonClickSensitivity) / 2);
+            contactReceiver.size = new Vector3(xSize, ySize, buttonClickSensitivity + depthBehind);
             //contactReceiver.height = Mathf.Max(xSize, ySize);
             //contactReceiver.radius = Mathf.Min(xSize, ySize) / 2;
             //if (xSize > ySize)
@@ -406,6 +416,7 @@ namespace Vincil.VUSharp.UI.ContactButton
         private void OnUnclicked()
         {
             isClicked = false;
+            lastReleaseTime = Time.timeSinceLevelLoadAsDouble;
             var colors = uiButton.colors;
             if (isUsingContact)
             {
@@ -457,7 +468,8 @@ namespace Vincil.VUSharp.UI.ContactButton
                     float signedDistance = Vector3.Dot(heading, worldAxisDirection);
                     if (signedDistance < 0) return; // Contact is coming from behind the button, disregard it
 
-                    
+                    // Too soon after the last release: most likely the next finger of the same push, so drop it
+                    if (!isClicked && Time.timeSinceLevelLoadAsDouble - lastReleaseTime < clickCooldown) return;
 
                     contactSendersInContact.Add(new DataToken(contactSender));
 

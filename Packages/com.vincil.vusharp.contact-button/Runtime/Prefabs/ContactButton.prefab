@@ -395,11 +395,6 @@ MonoBehaviour:
   receiverType: 0
   parameter: 
   minVelocity: 0.05
-  writeToMaterials: 0
-  writeToMaterialsContactTags: 0
-  separateShaderParameter: 
-  shaderTargetRenderers: []
-  advancedParameters: 0
 --- !u!95 &295747041119617816
 Animator:
   serializedVersion: 5
@@ -437,7 +432,6 @@ MonoBehaviour:
   interactText: 
   interactTextGO: {fileID: 0}
   proximity: 0.05
-  OutlineRenderers: []
   SynchronizePosition: 0
   AllowCollisionOwnershipTransfer: 0
   Reliable: 0

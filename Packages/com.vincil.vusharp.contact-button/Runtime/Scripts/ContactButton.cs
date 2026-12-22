@@ -25,6 +25,9 @@ namespace Vincil.VUSharp.UI.ContactButton
     [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
     public abstract class ContactButton : ContactUIElement
     {
+        [Tooltip("Seconds after a release during which new contact presses are silently ignored. Stops one push from clicking twice when several fingers pass through the button. 0 turns it off. Only affects contacts, not Interact or the UI pointer.")]
+        [SerializeField, Min(0f)] protected float clickCooldown = 0.1f;
+
         // Listeners assigned in the inspector. Each receiver is paired with the method name at the same index.
         // These arrays are copied into the runtime listener lists in Start(); edit them through the inspector, not at runtime.
         [SerializeField, HideInInspector] protected UdonBehaviour[] onClickEventReceiversArray;

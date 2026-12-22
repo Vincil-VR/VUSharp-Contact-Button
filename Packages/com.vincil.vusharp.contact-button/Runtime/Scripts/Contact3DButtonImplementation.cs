@@ -19,6 +19,7 @@ namespace Vincil.VUSharp.UI.ContactButton
     /// <c>VRCContactReceiver.CalculateProximity</c>. The receiver's "Use Face Proximity" option must be ticked so
     /// proximity runs from 0 at the front (-Z) face to 1 at the back (+Z) face. The button clicks once that depth reaches
     /// <see cref="buttonClickDepthPercentage"/> and releases once it drops to <see cref="buttonReleaseDepthPercentage"/> or the last sender leaves.
+    /// A press that reaches the click depth within <see cref="ContactButton.clickCooldown"/> seconds of a release is ignored until it comes back out.
     /// </para>
     /// <para>
     /// Interact mode (desktop, or contacts off): Interact plays the Animator's "Interact" trigger. The click animation then
@@ -160,6 +161,8 @@ namespace Vincil.VUSharp.UI.ContactButton
         bool isTrackingContact = false;
 
         bool isClicked = false;
+        double lastReleaseTime = double.MinValue; // Time.timeSinceLevelLoad of the last release; presses within clickCooldown of it are ignored
+        bool isPressIgnored = false; // true while a press dropped by the cooldown is still held in, so it doesn't click once the cooldown ends
 
         bool isInVR = false;
         bool isUsingContact = false;
@@ -249,6 +252,7 @@ namespace Vincil.VUSharp.UI.ContactButton
                 OnUnclicked();
             }
             isTrackingContact = false;
+            isPressIgnored = false;
             //contactSendersToTrack = null;
             contactSendersToTrack.Clear();
             contactSendersToTrackHandType.Clear();
@@ -374,7 +378,18 @@ namespace Vincil.VUSharp.UI.ContactButton
                         contactSendersToTrackHandType.RemoveAt(i);
                     }
                 }
-                if (contactSendersToTrack.Count == 0) return;
+                if (contactSendersToTrack.Count == 0)
+                {
+                    // Every sender became invalid without an exit event (e.g. an avatar change), so end the press here
+                    clickableButton.transform.localPosition = Vector3.zero;
+                    isTrackingContact = false;
+                    isPressIgnored = false;
+                    if (isClicked)
+                    {
+                        OnUnclicked();
+                    }
+                    return;
+                }
 
 
                 //Vector3 heading = contactSendersToTrack.position - transform.position;
@@ -390,10 +405,19 @@ namespace Vincil.VUSharp.UI.ContactButton
                 deepestPressPercentage = Mathf.Clamp(deepestPressPercentage, 0, buttonMaxPressDepthPercentage);
 
 
+                if (deepestPressPercentage <= buttonReleaseDepthPercentage)
+                {
+                    isPressIgnored = false;
+                }
+                else if (!isClicked && deepestPressPercentage >= buttonClickDepthPercentage && Time.timeSinceLevelLoadAsDouble - lastReleaseTime < clickCooldown)
+                {
+                    isPressIgnored = true; // Too soon after the last release: most likely the next finger of the same push, so drop it
+                }
+
                 //float buttonPressDepth = Mathf.Clamp(buttonThickness - deepestPressPercentage, 0, buttonMaxPressDepth);
                 
                 //if (!isClicked && buttonPressDepth >= buttonClickDepth)
-                if (!isClicked && deepestPressPercentage >= buttonClickDepthPercentage)
+                if (!isClicked && !isPressIgnored && deepestPressPercentage >= buttonClickDepthPercentage)
                 {
                     //if (UseHaptics && isUsingFinger)
                     if (UseHaptics)
@@ -477,6 +501,7 @@ namespace Vincil.VUSharp.UI.ContactButton
             else
             {
                 clickableButton.transform.localPosition = Vector3.zero;
+                isPressIgnored = false;
                 //contactSendersToTrack = null;
                 contactSendersToTrack.Clear();
                 contactSendersToTrackHandType.Clear();
@@ -513,6 +538,7 @@ namespace Vincil.VUSharp.UI.ContactButton
         private void OnUnclicked()
         {
             isClicked = false;
+            lastReleaseTime = Time.timeSinceLevelLoadAsDouble;
             InvokeListeners(onUnclickEventReceivers, onUnclickEventReceiverMethodNames);
 
             if (Interactable)
@@ -625,6 +651,7 @@ namespace Vincil.VUSharp.UI.ContactButton
                 contactSendersToTrackHandType.RemoveAt(indexOf);
                 if (contactSendersToTrack.Count == 0)
                 {
+                    isPressIgnored = false;
                     if (isClicked)
                     {
                         OnUnclicked();

@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c333ccfdd0cbdbc4ca30cef2dd6e6b9b, type: 3}
   m_Name: ContactButtonSFXPlayer
   m_EditorClassIdentifier: 
-  serializedUdonProgramAsset: {fileID: 11400000, guid: 828d853a153dd284dacbdc9b8f8969c6,
+  serializedUdonProgramAsset: {fileID: 11400000, guid: d785503a96df0c6488e43e20b879fb07,
     type: 2}
   udonAssembly: 
   assemblyError: 
